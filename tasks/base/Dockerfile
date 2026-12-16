@@ -105,6 +105,12 @@ RUN mkdir -p /root/.pi/agent \
 # bytedance moves HEAD, uv reinstalls at rollout time and the saving is simply
 # gone -- slower, never wrong. Pin the git ref here if a calibration ever needs
 # to be reproducible across a week.
+#
+# trae-agent holds mcp at 1.12.2, which imports a private pydantic name that
+# 2.14 removed, so trae-cli dies on startup. An ENV rather than a flag, because
+# harbor runs its own `uv tool install` in every rollout and would undo a flag.
+ENV UV_CONSTRAINT=/etc/uv-constraints.txt
+RUN echo 'pydantic<2.14' > "$UV_CONSTRAINT"
 RUN uv tool install --python 3.12 \
       "trae-agent[test,evaluation] @ git+https://github.com/bytedance/trae-agent.git" \
  && (uv cache prune --ci || true)
