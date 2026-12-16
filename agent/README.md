@@ -5,7 +5,7 @@ This directory is yours. Change whatever you want, except one thing.
 ## Submitting
 
 ```
-just submit your-team
+just submit
 ```
 
 That is the only supported way in. It refuses to submit uncommitted or
@@ -20,17 +20,15 @@ off-the-shelf harness, and attach skills and MCP servers there:
 
 ```yaml
 agents:
-  - name: mini-swe-agent
-    model_name: gemma
+  - name: opencode-v2
+    model_name: openai/gemma
     skills:
-      - ./skills/data-engineering
+      - ./skills/my-skill
     mcp_servers:
       - name: duckdb
         transport: stdio
         command: uvx
         args: ["mcp-server-duckdb", "--db", "/app/warehouse.duckdb"]
-    kwargs:
-      max_turns: 40
 ```
 
 `agents` is a list, so listing two runs both against the same task in one
@@ -53,9 +51,8 @@ board run the same harness. A scored run is not your laptop, though:
 | `model_name` | `gemma`, or `<provider>/gemma`. One model for everyone is the premise. |
 | `import_path` | Only the runner's submission adapter, which is what runs your `agent/` entrypoint. Your own module is not importable by the runner. |
 
-A config the runner cannot grade does not fail your submission: it falls back to
-running your `agent/` entrypoint and says why in the task detail on the board.
-If you were graded on something you did not expect, that is where it says so.
+`just submit` refuses a config the runner cannot grade, and says why. That does
+not cost you a submission.
 
 ### What skills and MCP mean for each harness
 
@@ -104,6 +101,8 @@ Your key is rate limited, it is the only route to a model from inside a scored
 run, and it is what counts your tokens.
 
 ### Things that will cost you an hour if you find them the hard way
+
+Measured in August 2026, before the gateway moved to OpenRouter.
 
 - **One tool call per turn.** Parallel tool calls are not supported. Pass
   `parallel_tool_calls=False` and design your loop around a single call per

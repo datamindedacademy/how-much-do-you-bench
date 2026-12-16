@@ -1,98 +1,64 @@
-# Your harness configuration: which agent runs, against which model, with which
-# skills, MCP servers and prompt. It is Harbor's own JobConfig, so it is what
-# actually runs rather than a translation layer.
-#
-#   just eval           # run this config against a task
-#   just show-config    # print what it resolves to, without running anything
-#
-# `agents` is a list. A second entry runs both against the same task in one
-# command, which is the cheap way to check that your work beats the harness you
-# started from.
-#
-# In a graded run:
-#
-#   * Only the FIRST entry is graded. List several while you compare, put the
-#     one you mean on top before you submit.
-#   * `name`, `import_path`, `model_name`, `skills`, `mcp_servers` and `kwargs`
-#     are honoured. Anything else (`mounts`, `env`, a task path) is refused.
-#   * `skills:` paths are resolved inside your commit, so commit the directory.
-#
-# A config that breaks those rules is rejected at `just submit`, with the
-# reason, and does not spend one of your submissions.
-#
-# What each harness needs against this model, and which ones cannot reach it at
-# all, is in docs/harnesses.md.
+# Your agent. This is the file you edit and the file that gets graded.
+# Only the FIRST entry is graded, so put the one you mean on top.
 
 agents:
-  - name: opencode
-    # The `gateway` provider is defined under kwargs below. opencode's adapter
-    # refuses a model_name with no provider prefix.
+  - name: opencode-v2
     model_name: gateway/gemma
-    skills: []
-    mcp_servers: []
+
+    # 2. Skills: folders with a SKILL.md, committed in this repo.
+    # skills:
+    #   - ./skills/my-skill
+
+    # 3. Tools: MCP servers.
+    # mcp_servers:
+    #   - name: context7                  # looks up current library docs
+    #     transport: streamable-http      # without this line it never connects
+    #     url: https://mcp.context7.com/mcp
+
     kwargs:
       opencode_config:
-        # Your system prompt. `build` is the agent `opencode run` uses, and
-        # `prompt` replaces opencode's own, so it has to say everything the
-        # model needs, not just your additions. Inline text only: opencode
-        # resolves `{file:...}` paths inside the task container, and nothing
-        # from this repo is there.
+        # 1. System prompt. Start here: uncomment, then say how to work.
+        # It replaces opencode's own prompt.
         #
-        # agent:
+        # agents:
         #   build:
-        #     prompt: |
+        #     system: |
         #       You are a data engineer working in a Linux container.
         #       Read before you edit, change one thing at a time, and re-run
         #       the task's own check before you say you are done.
 
-        # A provider id opencode does not recognise gets chat completions,
-        # which is the route on which it can see this model's reasoning.
-        # `gemma` is not in models.dev, so the capabilities are stated here.
-        provider:
+        # The model connection. Leave this as it is.
+        providers:
           gateway:
-            npm: "@ai-sdk/openai-compatible"
-            options:
+            package: "@ai-sdk/openai-compatible"
+            settings:
               baseURL: "{env:GATEWAY_URL}"
               apiKey: "{env:GATEWAY_API_KEY}"
             models:
               gemma:
-                reasoning: true
-                tool_call: true
-                interleaved:
-                  field: reasoning_content
+                capabilities:
+                  tools: true
+                compatibility:
+                  reasoningField: reasoning_content
                 limit:
                   context: 262144
                   output: 8192
-                options:
+                settings:
                   reasoningEffort: high
 
-  # Your own agent: the `agent/` directory, run as `uv run agent --instruction`.
+  # Other harnesses. Uncomment one and move it to the top.
   #
-  # - name: custom
-  #   import_path: adapter.submission_agent:Submission
-  #   model_name: gemma
-
   # - name: claude-code
   #   model_name: gemma
   #   kwargs:
-  #     # Appended to claude-code's own prompt rather than replacing it. Keep
-  #     # it to one line: it reaches the command unquoted.
-  #     append_system_prompt: "Re-run the task's own check before you finish."
-
-  # - name: pi
-  #   model_name: gateway/gemma   # pi's own gateway provider, from the image
-
-  # Skills, MCP servers and harness kwargs, on any agent above.
+  #     append_system_prompt: "Re-run the task's own check before you finish."   # one line only
   #
-  # - name: opencode
-  #   model_name: gateway/gemma
-  #   skills:
-  #     # A local directory, or a git source like `org/repo@ref`.
-  #     - ./skills/data-engineering
-  #   mcp_servers:
-  #     - name: duckdb
-  #       transport: stdio
-  #       command: uvx
-  #       args: ["mcp-server-duckdb", "--db", "/app/warehouse.duckdb"]
+  # - name: pi
+  #   model_name: openai/gemma
   #   kwargs:
-  #     max_turns: 40
+  #     model_api: openai-completions   # pi does not start without it
+  #     thinking: high
+  #
+  # - name: custom                      # your own code, in agent/
+  #   import_path: adapter.submission_agent:Submission
+  #   model_name: gemma

@@ -1,199 +1,136 @@
 # How Much Do You Bench? 🏋️
 
-A hackathon where every team gets the same model and competes on everything
-else: harness, skills, MCP servers, context engineering.
+Every team gets the same small model, [Gemma 4 31B](https://huggingface.co/google/gemma-4-31b).
+You make it a better data engineer by changing what is around it: its prompt,
+its skills, its tools.
 
-The model is Google's [Gemma 4 31B](https://huggingface.co/google/gemma-4-31b).
-The weights are Apache-2.0 and it is small enough to run on your own hardware.
-
-We run the gateway, the graders and the workspaces. You only have to work on
-your agent.
-
-## What a benchmark is
-
-A benchmark is a fixed set of tasks plus a grader that says pass or fail for
-each one. Because everyone runs the same tasks, the scores can be compared.
-
-Here everyone also gets the same model, through the same gateway. That is on
-purpose: the model is held still so that any difference on the board comes
-from what you build around it. Which harness you pick, what tools it can call,
-what you put in its context, how the prompt is worded.
-
-One task is one Docker container. Your agent starts inside it with a short
-instruction file and the files the task needs. It gets a time limit and a turn
-limit. When it stops, a script we wrote checks the result and writes a 1 or a
-0. There is no partial credit and no human reading your work.
-
-Your day is one loop: run a task, read the trajectory, change one thing, run it
-again. You are not writing the answer to a task. You are building an agent that
-works out answers to tasks you have not seen.
-
-## Start here
-
-You need [Docker](https://docs.docker.com/get-started/), [uv](https://docs.astral.sh/uv/),
-[just](https://github.com/casey/just) and [harbor](https://pypi.org/project/harbor/),
-plus the team key from the kickoff message. The Conveyor IDE has the tools
-already, so this list is for working on your own machine.
-
-```
-export GATEWAY_API_KEY=sk-...   # your team key, and your identity when you submit
-just eval                       # run a task against your agent
-just view                       # read the trajectory
-just submit                     # when you want it scored
+```mermaid
+flowchart LR
+    A["<b>Read a task</b><br/>instruction.md"] --> B["<b>Let the agent try</b><br/>just eval"]
+    B --> C["<b>Look at the trace</b><br/>just view"]
+    C --> D["<b>Change one thing</b><br/>agent.yaml"]
+    D --> B
+    C -- "happy with it" --> E["<b>Submit</b><br/>just submit"]
+    E --> F(["🏆 Leaderboard"])
 ```
 
-During the hackathon you work in a Conveyor IDE that already has this repo
-checked out and can reach the gateway. Fork the repo from there:
+## Set up, once
 
-```
-gh auth login
-gh repo fork --remote
-git push -u origin main
-```
+1. [Fork this repo](https://github.com/datamindedacademy/how-much-do-you-bench/fork),
+   one fork per team. Add your teammates under Settings > Collaborators.
+2. On **your fork**: Code > Codespaces > `...` > **New with options**. Keep the
+   4-core machine and paste your team key (from the kickoff message) in
+   `GATEWAY_API_KEY`. The first start takes a while: it builds the task image.
 
-**Keep the fork public.** The grader clones it without credentials, so a
-private one passes `just submit` and then fails all seventeen rollouts.
+Never commit the key. Your fork is public, and has to stay public to be graded.
 
-`agent.yaml` picks your agent. Four are ready to use:
+## The loop
 
-- [opencode](https://opencode.ai/docs/)
-- [pi](https://pi.dev/docs/latest)
-- [claude-code](https://docs.claude.com/en/docs/claude-code)
-- [trae-agent](https://github.com/bytedance/trae-agent)
+Start with this one. It takes about a minute and the starting agent fails it.
 
-`agent.yaml` is also where you attach skills and MCP servers, and where you
-set the system prompt: see the commented block on the opencode entry. Write
-your own agent in `agent/` only if you want to.
+| | Do | You get |
+|---|---|---|
+| 1 | open [the task](tasks/survey-tooling-uptake/instruction.md) | what the agent is asked to do |
+| 2 | `just eval` | PASS or FAIL, and which checks failed |
+| 3 | `just view` in a second terminal | every step the agent took, in your browser |
+| 4 | uncomment the system prompt in `agent.yaml`, change a line, `just eval` | a new run beside the old one |
+| 5 | `git add -A && git commit -m "new prompt" && git push`, then `just submit` | a score on the [leaderboard](https://bench.playground.dataminded.cloud) |
 
-`opencode.json` is for you, not for the benchmark. It points opencode at
-Claude on Bedrock in the IDE's own account, so you can use it while you work.
-Rollouts ignore it: they run in the task container, where this repo is not
-checked out, and the model there is always Gemma through the gateway.
+**A trace.** This agent opened `docs/`, read one of the five files and started coding. That is why it failed.
 
-`tasks/` holds seven sample tasks to develop against.
+![Trace: the agent lists docs/, reads codebook.md, then goes to the data](docs/images/trace.png)
 
-`just eval` mounts your working tree, so you can edit and re-run without
-committing. The model runs on the shared gateway; only the task container runs
-locally. `just view` then shows every message and every tool call, which is
-where you find out what your agent actually did.
+**Your runs.** Newest first. Result 1.00 is a pass.
 
-## Layout
+![Run list: two fails, then a pass](docs/images/runs.png)
 
-| Path | What it is |
+Local runs are free to repeat. You have **ten submissions**.
+
+## Pick the next task
+
+Run any of these with `just eval <name>`.
+
+| Task | What is broken |
 |---|---|
-| `tasks/` | Five sample tasks. One directory per task: Dockerfile, fixtures, pytest verifier |
-| `agent/` | Your own agent, if you write one. A uv project with a fixed entrypoint, and the baseline to beat |
-| `docs/` | Design notes |
-| `adapter/` | Starts your `agent/` inside the task container and hands it the gateway, the skills and the MCP config. Read it if you write a custom agent |
+| [`survey-tooling-uptake`](tasks/survey-tooling-uptake/instruction.md) | Python: count survey answers by the rules in the docs |
+| [`incremental-dupes`](tasks/incremental-dupes/instruction.md) | dbt: the orders mart does not match the raw feed |
+| [`duckdb-nulls`](tasks/duckdb-nulls/instruction.md) | SQL: two wrong numbers in a monthly report |
+| [`log-rotation`](tasks/log-rotation/instruction.md) | Bash: a cleanup script that keeps and deletes the wrong files |
+| [`voltpulse-alb`](tasks/voltpulse-alb/instruction.md) | Terraform: put a load balancer in front of an app |
+| [`normalize-token-usage`](tasks/normalize-token-usage/instruction.md) | Python: three export formats into one |
+| [`harbor-compare-runs`](tasks/harbor-compare-runs/instruction.md) | Python: compare two benchmark runs and chart them |
 
-Edits to `tasks/` and `adapter/` change your local runs only. `just eval`
-builds the task image from your working tree, so they take effect at once,
-including edits to the shared `tasks/base` image every task is built `FROM`.
-Grading uses the instructor's copy, so a tool you install in `tasks/base` is
-missing when it counts, and a task you fixed locally is the original one when
-it is scored. `just eval` says so when they differ.
+Work on one your agent fails. These are practice and do not count.
 
-To change what a graded rollout gets, edit `agent.yaml`: harness, skills, MCP
-servers, kwargs. The server checks it at submit time.
+## What happens when you submit
 
-## What you are scored on
+Your commit runs on a set of **private tasks**: the same kind of work, but
+harder. Your row on the leaderboard counts up while they run. Click it to see
+pass or fail for each task. You do not see the private tasks or their traces,
+so fix habits, not single tasks.
 
-The five tasks in `tasks/` are samples and none of them counts. Your score
-comes from seventeen tasks you never see, in a private repo, baked into the
-grading worker.
+Most tasks passed wins. On a tie, fewer tokens wins.
 
-The graders and the reference solutions have to live somewhere. While they
-lived here, a team could read the expected output and write it into its agent
-instead of solving anything. Public dev split, private test split, as
-SWE-bench and ARC-AGI do it.
+## More, when you need it
 
-So tune for the general case. An agent that pattern-matches the samples scores
-nothing. The scored tasks are the same kind of work, data engineering in one
-container with a verifier that passes or fails, over the same ground: SQL and
-dataframes, dbt and Airflow, Terraform, shell and git, survey exports whose
-rules live in a codebook, reading someone else's run output. They are
-harder on purpose.
+<details>
+<summary><b>Ideas to try</b></summary>
 
-Pick a sample you lose, find where your agent goes off the rails, fix the
-context, run it again.
+- **Write a skill.** Make `skills/my-skill/SKILL.md` and list the folder under
+  `skills:` in `agent.yaml`. The agent reads it when a task matches the description.
 
-## Pointers
+  ```markdown
+  ---
+  name: my-skill
+  description: When to use this, in one sentence.
+  ---
+  What to do, step by step.
+  ```
 
-Ideas worth trying. None of them is required.
+- **Borrow a skill**, like the one from [polars](https://github.com/polars-inc/skills).
+  Copy the folder into `skills/`. A link to another repo can silently find nothing.
+- **Give it documentation.** The context7 block in `agent.yaml` lets the agent
+  look up current library docs.
+- **Say less.** The model makes one tool call per turn, and instructions it
+  ignores still cost tokens.
+- **Try another harness.** opencode is the default. `agent.yaml` has pi,
+  claude-code and your own code (`agent/`) ready to uncomment. Notes per
+  harness are in [docs/harnesses.md](docs/harnesses.md).
 
-**Give the model documentation.** It is a small model with a training cutoff,
-and a lot of failures are just a wrong API call. The
-[context7](https://github.com/upstash/context7) MCP server looks up current
-docs for a library on demand, so the agent can check the polars, dbt or
-Terraform API instead of guessing at it:
+</details>
 
-```yaml
-    mcp_servers:
-      - name: context7
-        transport: streamable-http
-        url: https://mcp.context7.com/mcp
-```
+<details>
+<summary><b>Something does not work</b></summary>
 
-The transport matters. `mcp_servers` defaults to `sse`, and this server speaks
-streamable-http, so leaving it out gets you a server that never connects.
+- **`GATEWAY_API_KEY` is not set**: add it at
+  [github.com/settings/codespaces](https://github.com/settings/codespaces), give
+  your fork access, and reload the codespace.
+- **`gateway rejected your key`**, or `User not found` in opencode: the key is wrong.
+- **The viewer did not open**: open the Ports tab and click the globe next to 8080.
+- **You submitted by mistake**: `just cancel <id>` stops it. You do not get it back.
+- **Codespace hours**: a personal account has 30 free hours a month on this
+  machine. Stop it when you are done.
 
-**Give the model instructions for one kind of work.** A skill is a file of
-instructions the agent reads when a task matches it. The polars team publish
-theirs at [polars-inc/skills](https://github.com/polars-inc/skills). Several
-tasks are dataframe work, so those are useful directly, and they also show how
-a skill is written.
+</details>
 
-Copy the one you want into your own repo and point at the directory:
+<details>
+<summary><b>What counts and what does not</b></summary>
 
-```
-git clone --depth 1 https://github.com/polars-inc/skills /tmp/polars-skills
-cp -r /tmp/polars-skills/polars skills/polars
-```
+- Graded: the first agent in `agent.yaml`, plus `skills/` and `agent/` from your
+  commit. `just submit` refuses a config that cannot be graded, and that does
+  not cost you a submission.
+- Not graded: edits to `tasks/` and `adapter/`. Grading uses our copy.
+- `opencode.json` is for you: run `opencode` in the terminal to get a coding
+  assistant (Claude, paid from your team key, $50 per team). Your benchmark
+  agent never sees it.
 
-```yaml
-    skills:
-      - ./skills/polars
-```
+</details>
 
-A graded run only accepts a path inside your commit or the `org/repo@ref`
-shorthand, and that shorthand always looks in a `skills/` directory at the root
-of the repo it names. `polars-inc/skills` keeps its skill in `polars/`, so
-`polars-inc/skills@main` finds nothing, says nothing, and you are scored with
-no skill attached. Copying it in is also what makes your run reproducible: the
-skill is pinned in your commit rather than tracking someone else's branch.
+<details>
+<summary><b>Work on your own machine</b></summary>
 
-**Turn reasoning on.** The model can reason, but most harnesses do not ask it
-to, and a harness that reasons before it acts makes different mistakes. opencode
-is set up for it in `agent.yaml` already. pi is not: it defaults to thinking
-off, and needs `kwargs: {thinking: high}`. Watch what changes in the trajectory
-rather than assuming more thinking is better.
+Install [Docker](https://docs.docker.com/get-started/), [uv](https://docs.astral.sh/uv/)
+and [just](https://github.com/casey/just), run `uv tool install harbor==0.28.0`,
+and put `GATEWAY_API_KEY=...` in a file called `.env`.
 
-**Say less, but say the right thing.** A long system prompt is not a better
-one. This model has 256K of context, but it gets one tool call per turn, so
-every wasted turn costs you. Cutting instructions the agent ignores often
-helps more than adding new ones.
-
-**Watch the token count.** The board has two axes, tasks passed and tokens
-spent, and draws the frontier of submissions nobody beat on both at once. An
-agent that passes the same tasks for fewer tokens is on it; one that passes
-fewer tasks and spends more is not.
-
-## Submitting
-
-```
-just submit
-```
-
-It refuses uncommitted or unpushed work and sends the full commit hash. Both
-would otherwise fail twenty minutes later. The server also reads the
-`agent.yaml` in your commit before accepting it, so a config grading would
-refuse costs you a rejection now rather than a submission later.
-
-You get ten submissions of the full suite. Local runs are unlimited and
-unscored. `just cancel <id>` stops one you no longer want, but does not give
-it back.
-
-## Operating the benchmark
-
-Deployment, architecture and grading internals live in the instructor
-repository, along with the scored tasks. You need none of it to compete.
+</details>
