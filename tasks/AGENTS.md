@@ -60,7 +60,7 @@ RUN apt-get update \
     && npm i -g \
          opencode-ai@latest \
          @openai/codex \
-         @mariozechner/pi-coding-agent \
+         @earendil-works/pi-coding-agent \
     && npm cache clean --force
 ```
 

@@ -1,0 +1,36 @@
+{
+  "name": "How Much Do You Bench?",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  // Every sample task asks for 2 cpus and 4GB, beside the editor and an assistant.
+  "hostRequirements": { "cpus": 4, "memory": "16gb", "storage": "32gb" },
+  "features": {
+    // `just eval` builds and runs the task container.
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    // For MCP servers started with npx.
+    "ghcr.io/devcontainers/features/node:2": { "version": "22" }
+  },
+  // The task image is built here, so the first `just eval` does not have to.
+  "postCreateCommand": "bash .devcontainer/setup.sh && just base",
+  // Hold the editor until `just` and harbor are there.
+  "waitFor": "postCreateCommand",
+  // `just view`
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": { "label": "Traces (just view)", "onAutoForward": "openBrowser" }
+  },
+  "secrets": {
+    "GATEWAY_API_KEY": {
+      "description": "Your team key, from the kickoff message. Runs Gemma, pays for opencode, and says who you are when you submit."
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "charliermarsh.ruff",
+        "chuckjonas.duckdb"
+      ]
+    }
+  }
+}

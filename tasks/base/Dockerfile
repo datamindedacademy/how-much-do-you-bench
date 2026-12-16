@@ -34,11 +34,13 @@ COPY --from=ghcr.io/astral-sh/uv:0.9.7 /uv /uvx /usr/local/bin/
 # time comes out of the 300s agent budget rather than out of the harness.
 #
 # Versions track harbor.agents.installed.node_install, so `nvm install 22` and
-# `npm i -g` become checks rather than downloads.
+# `npm i -g` become checks rather than downloads. opencode 2 goes where Harbor's
+# opencode-v2 adapter looks for it.
 RUN curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.2/install.sh | bash \
     && . "$NVM_DIR/nvm.sh" \
     && nvm install 22 \
-    && npm i -g opencode-ai@latest @mariozechner/pi-coding-agent @anthropic-ai/claude-code \
+    && npm i -g @earendil-works/pi-coding-agent @anthropic-ai/claude-code \
+    && npm i --prefix "$HOME/.harbor/agents/opencode-v2" @opencode/cli@2 \
     && npm cache clean --force \
     && uv python install 3.12 \
     && uv cache prune --ci || true
@@ -60,39 +62,7 @@ RUN . "$NVM_DIR/nvm.sh" \
     && for b in node npm npx claude; do ln -sf "$NODE_BIN/$b" "/usr/local/bin/$b"; done \
     && env -i /bin/sh -lc 'node --version && npx --version' \
     && env -i /bin/sh -lc 'command -v claude >/dev/null' \
-    && env -i /bin/sh -lc 'command -v opencode >/dev/null || true'
-
-# pi cannot be pointed at an OpenAI-compatible endpoint by environment variable.
-# Tested: with OPENAI_BASE_URL set it still authenticates against api.openai.com
-# and returns 401, and its only base-URL variable is Azure's. A custom provider
-# in models.json is the supported way, so the gateway is one -- `apiKey` names an
-# environment variable rather than holding a secret, which is why this can ship
-# in an image.
-#
-# Select it with `model_name: gateway/gemma`: harbor's pi adapter splits that
-# into `--provider gateway --model gemma`.
-#
-# Points at the deployed gateway. Running a local one (`just ops::gateway`) means
-# overriding this file, or pi will talk to the deployed gateway instead.
-# printf rather than a heredoc: a Dockerfile heredoc is a BuildKit feature, the
-# workers build without buildx, and the legacy builder writes a zero-byte file
-# and reports success. pi then says `Unknown provider "gateway"` while every log
-# line says the base image is ready.
-RUN mkdir -p /root/.pi/agent \
- && printf '%s\n' \
-      '{' \
-      '  "providers": {' \
-      '    "gateway": {' \
-      '      "baseUrl": "https://bench-llm.playground.dataminded.cloud/v1",' \
-      '      "api": "openai-completions",' \
-      '      "apiKey": "OPENAI_API_KEY",' \
-      '      "authHeader": true,' \
-      '      "models": [{ "id": "gemma", "reasoning": true }]' \
-      '    }' \
-      '  }' \
-      '}' \
-      > /root/.pi/agent/models.json \
- && python3 -c "import json;json.load(open('/root/.pi/agent/models.json'))"
+    && "$HOME/.harbor/agents/opencode-v2/node_modules/.bin/opencode" --version
 
 # trae-agent, warm for the same reason and a much larger one: harbor's install
 # is a git clone and a build of the [test,evaluation] extras, 43s measured,

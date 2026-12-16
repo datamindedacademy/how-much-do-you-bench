@@ -1,12 +1,9 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "enabled_providers": ["openrouter"],
   "provider": {
-    "amazon-bedrock": {
-      "options": {
-        "region": "eu-west-1"
-      }
-    }
+    "openrouter": { "options": { "apiKey": "{env:GATEWAY_API_KEY}" } }
   },
-  "model": "amazon-bedrock/eu.anthropic.claude-sonnet-5",
-  "small_model": "amazon-bedrock/eu.anthropic.claude-haiku-4-5-20251001-v1:0"
+  "model": "openrouter/anthropic/claude-sonnet-5.5",
+  "small_model": "openrouter/anthropic/claude-haiku-5.5"
 }

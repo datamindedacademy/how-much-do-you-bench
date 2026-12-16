@@ -7,6 +7,10 @@ bench run; read it before choosing a harness or debugging one.
 Whoever runs the event has a canary that exercises every harness below against
 a trivial task; ask them if you suspect a harness rather than your own work.
 
+**Measured in August 2026, with the gateway calling Bedrock directly.** It now
+calls the same model through OpenRouter. Nothing here has been re-measured on
+that route yet, so if something behaves differently, trust what you see.
+
 ## What the gateway does to every request
 
 The model (Bedrock mantle, `google.gemma-4-31b`) is not a standard OpenAI
@@ -70,7 +74,7 @@ the difficulty analysis.
 What is safe to say: the suite is hard on purpose. The strongest harness
 measured solves well under half of it, several tasks are unsolved by every
 harness tried, and a score in the single digits is the expected shape rather
-than a sign something is broken. Start with the five samples in `tasks/` before
+than a sign something is broken. Start with the samples in `tasks/` before
 spending a submission.
 
 aider is not supported despite scoring 11/21 on an earlier bench: it edits
@@ -81,27 +85,21 @@ keeping for any harness that navigates by reading.
 
 ### opencode
 
-- `model_name: openai/gemma`, reads `OPENAI_BASE_URL`/`OPENAI_API_KEY` inside
-  the task container.
-- The prefix is not optional and was not always required: harbor's adapter now
-  raises `Model name must be in the format provider/model_name` before its
-  first model call (`opencode.py:481`). A plain `gemma` had been correct, so
-  this broke on a harbor upgrade rather than on anything here -- worth checking
-  after any harbor bump, for every harness listed in this file.
+- `name: opencode-v2`, `model_name: openai/gemma`, reads
+  `OPENAI_BASE_URL`/`OPENAI_API_KEY` inside the task container. The default
+  `agent.yaml` uses `gateway/gemma` instead, so that opencode sees the model's
+  reasoning.
+- Plain `name: opencode` is opencode 1, installed during the rollout. It works,
+  but nothing here is tested on it any more.
+- The prefix is not optional: Harbor's adapter refuses a plain `gemma`.
 
 ### pi
 
-- `model_name: gateway/gemma` — harbor's adapter splits it into
-  `--provider gateway --model gemma`.
-- Ignores `OPENAI_BASE_URL` entirely (tested: still authenticates against
-  api.openai.com and 401s). Its only supported route is a custom provider in
-  `~/.pi/agent/models.json`, which the base image ships, pointed at the
-  deployed gateway.
-- That file is written with `printf`, not a Dockerfile heredoc: heredocs are a
-  BuildKit feature, and the legacy builder writes a zero-byte file and reports
-  success — pi then says `Unknown provider "gateway"` while every log says the
-  image is ready.
-- Resolves its key in the worker's process, not the container.
+- `model_name: openai/gemma` with `kwargs: {model_api: openai-completions}`.
+  Without `model_api` it stops before the first model call.
+- Thinking is off unless you add `thinking: high` to the kwargs.
+- With an MCP server attached, Harbor installs pi 0.85.1 instead of the newest,
+  because its MCP plugin needs that version.
 
 ### claude-code
 
@@ -211,7 +209,7 @@ keeping for any harness that navigates by reading.
 
 ### custom (the `agent/` baseline)
 
-- `import_path: harness.submission_agent:Submission`, `model_name: gemma`.
+- `import_path: adapter.submission_agent:Submission`, `model_name: gemma`.
 - Reads `GATEWAY_URL`/`GATEWAY_API_KEY`. Runs in `/app` (the task workspace)
   with uv pointed at the submission checkout — starting in the checkout instead
   once made an agent write its correct answer next to its own pyproject.toml

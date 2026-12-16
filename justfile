@@ -13,9 +13,10 @@ api_url := env_var_or_default("API_URL", "https://bench.playground.dataminded.cl
 # file rather than a change to this command.
 #
 # Run one task against your agent, no commit needed.
-eval task="incremental-dupes" agent_dir="agent": base
+eval task="survey-tooling-uptake" agent_dir="agent": base
     #!/usr/bin/env bash
     set -euo pipefail
+    P=$(just _task-path {{task}})
     KEY="${GATEWAY_API_KEY:-}"
     [ -n "$KEY" ] || { echo "set GATEWAY_API_KEY to your team key (see the kickoff message)"; exit 1; }
     # One request before the rollout, because the failure it catches is silent
@@ -26,8 +27,12 @@ eval task="incremental-dupes" agent_dir="agent": base
     #
     # A stale key is re-issued by whoever ran the kickoff; ask them.
     CODE=$(curl -s -o /dev/null -w '%{http_code}' "${GATEWAY_URL:-{{gateway_url}}}/models" \
-      -H "authorization: Bearer $KEY")
-    [ "$CODE" = 200 ] || { echo "gateway rejected your key (HTTP $CODE); ask for a fresh one"; exit 1; }
+      -H "authorization: Bearer $KEY") || true
+    case "$CODE" in
+      200) ;;
+      401|403) echo "gateway rejected your key (HTTP $CODE); ask for a fresh one"; exit 1 ;;
+      *) echo "the gateway does not answer (HTTP $CODE); tell the organisers"; exit 1 ;;
+    esac
     # Grading builds tasks/ and adapter/ from the instructor's copy, never from
     # your commit, so an edit in either is silent divergence: it works here and
     # is absent when it counts. `if`, not `... | grep -q . && echo`, because
@@ -38,11 +43,8 @@ eval task="incremental-dupes" agent_dir="agent": base
     if [ -n "$(git status --porcelain tasks adapter 2>/dev/null)" ]; then
       echo "note: tasks/ or adapter/ differs from your commit -- grading uses the original"
     fi
-    # Harbor will not resume a job directory whose config changed, and this is
-    # the iterate-and-look loop, so it has to be re-runnable. After the key
-    # check, not before: a run that cannot start should not take the previous
-    # run's trajectory with it, which is the evidence you are iterating on.
-    rm -rf jobs/local
+    # A new name per run, so `just view` can show this run beside the last one.
+    JOB="{{task}}-$(date +%m%d-%H%M%S)"
     # An Anthropic-speaking harness reads these; ours reads GATEWAY_*. Passing
     # both lets agent.yaml decide without this command knowing which.
     #
@@ -61,32 +63,60 @@ eval task="incremental-dupes" agent_dir="agent": base
 
     # harbor is a uv tool, so the repo is not on its sys.path.
     PYTHONPATH={{justfile_directory()}} harbor run \
-      --config agent.yaml -p "$(just _task-path {{task}})" -n 1 -o jobs --job-name local -y \
+      --config agent.yaml -p "$P" -n 1 -o jobs --job-name "$JOB" -y \
       --mounts "$MOUNTS]" \
       --ae SUBMISSION_LOCAL_DIR=/submission-src \
       --ae GATEWAY_URL="$GW" \
       --ae GATEWAY_API_KEY="$KEY" --ae ANTHROPIC_API_KEY="$KEY" \
-      --ae OPENAI_API_KEY="$KEY"
+      --ae OPENAI_API_KEY="$KEY" || STATUS=$?
     # These do sit in argv, where any local process can read them while the
     # rollout runs. Left as they are: --ae is the only way to put a variable in
     # the agent's container (--env-file loads harbor's own environment, not the
     # container's), this is a laptop rather than a shared host, and the same key
     # is already in .env beside it.
+    just _summary {{task}} "$JOB"
+    exit "${STATUS:-0}"
+
+# Pass or fail, the failed checks, the next command. One line per agent.
+[private]
+_summary task job:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    shopt -s nullglob
+    TRIALS=(jobs/{{job}}/*/)
+    [ ${#TRIALS[@]} -gt 0 ] || { echo "the run did not start; the reason is above"; exit 1; }
+    NEXT="edit agent.yaml, then just eval {{task}}"
+    for T in "${TRIALS[@]}"; do
+      echo
+      case "$(cat "${T}verifier/reward.txt" 2>/dev/null || true)" in
+        1) printf '\033[1;32mPASS\033[0m  {{task}}\n'; NEXT="just eval <another task>, or just submit" ;;
+        "") printf '\033[1;33mNO RESULT\033[0m  {{task}}: the checks did not run\n' ;;
+        *) printf '\033[1;31mFAIL\033[0m  {{task}}\n'
+           grep -E '^(FAIL|FAILED|ERROR) ' "${T}verifier/test-stdout.txt" | cut -c1-160 | head -5 | sed 's/^/   /' || true ;;
+      esac
+      # Harbor writes this when something broke or ran out of time.
+      [ ! -f "${T}exception.txt" ] || echo "   $(tail -n 1 "${T}exception.txt" | cut -c1-200)"
+    done
+    echo
+    echo "   trace:  just view, then http://127.0.0.1:8080/jobs/{{job}}/trials/$(basename "$T")"
+    echo "   checks: ${T}verifier/test-stdout.txt"
+    echo "   next:   $NEXT"
 
 
 # Refuses uncommitted or unpushed work and sends the full commit hash, because
 # each of those fails twenty minutes later rather than immediately.
 #
-# Submit your agent for grading.
-#
 # The team argument is optional and only there for readability: your key says
 # which team you are, and a name that disagrees with it is refused rather than
 # believed.
+#
+# Submit your agent for grading.
 submit team="":
     #!/usr/bin/env bash
     set -euo pipefail
-    git diff --quiet && git diff --cached --quiet \
-      || { echo "you have uncommitted changes; commit them first"; exit 1; }
+    # Untracked files count: a skill you forgot to add is not in the commit.
+    [ -z "$(git status --porcelain)" ] || { git status --short
+      echo "commit these first: git add -A && git commit -m 'what changed' && git push"; exit 1; }
     git fetch -q origin
     # Is this commit on the remote, rather than is it on the remote copy of a
     # branch with the same name. A detached HEAD -- which is how jj leaves a
@@ -112,10 +142,11 @@ submit team="":
     if [ -n "{{team}}" ]; then
       BODY="{\"team\":\"{{team}}\",${BODY#\{}"
     fi
-    curl -fsS -X POST {{api_url}}/submit -H 'content-type: application/json' \
+    curl -sS --fail-with-body -X POST {{api_url}}/submit -H 'content-type: application/json' \
       --config <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") \
-      -d "$BODY"
+      -d "$BODY" || { echo; echo "not submitted; the reason is above"; exit 1; }
     echo
+    echo "submitted. Watch it run: {{api_url}}"
 
 # Stop a submission you no longer want scored. Rollouts already running finish;
 # everything still queued is dropped, and the board says cancelled rather than
@@ -130,7 +161,7 @@ cancel submission_id:
     set -euo pipefail
     KEY="${GATEWAY_API_KEY:-}"
     [ -n "$KEY" ] || { echo "set GATEWAY_API_KEY to your team key (see the kickoff message)"; exit 1; }
-    curl -fsS -X POST {{api_url}}/cancel -H 'content-type: application/json' \
+    curl -sS --fail-with-body -X POST {{api_url}}/cancel -H 'content-type: application/json' \
       --config <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") \
       -d "{\"submission_id\":\"{{submission_id}}\"}"
     echo
@@ -162,7 +193,8 @@ _task-path task:
     for d in tasks/{{task}} tasks-scored/{{task}} ../tasks/{{task}}; do
       [ -f "$d/task.toml" ] && { echo "$d"; exit 0; }
     done
-    echo "no task '{{task}}' in tasks/ -- the samples in tasks/ are what this repo carries" >&2
+    echo "no task '{{task}}'. Pick one of:" >&2
+    for t in tasks/*/task.toml; do basename "$(dirname "$t")"; done >&2
     exit 1
 
 # Trajectories, results and timings for every run in jobs/. No infrastructure:
@@ -170,6 +202,7 @@ _task-path task:
 #
 # See what your agent actually did. Start here after every eval.
 view:
+    @[ -d jobs ] || { echo "no runs yet; start one with: just eval"; exit 1; }
     harbor view jobs
 
 # Every task image starts FROM this one, so it carries the coding harnesses and
@@ -178,5 +211,6 @@ view:
 #
 # Build the shared base image for the task containers.
 base:
+    @docker image inspect hmdyb-task-base:1 >/dev/null 2>&1 || echo "Building the task image. First time only, takes several minutes."
     docker build -q -t hmdyb-task-base:1 tasks/base
 
