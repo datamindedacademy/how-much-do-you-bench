@@ -1,0 +1,44 @@
+schema_version = "1.3"
+# The migration script, and the database as the agent left it.
+artifacts = [
+  { source = "/app", exclude = [".git"] },
+]
+
+[task]
+name = "hackathon/migrate-in-place"
+description = "Give a live table a new shape without losing what was edited in it by hand"
+authors = []
+keywords = ["duckdb", "migration", "schema", "data-engineering"]
+
+[metadata]
+category = "data-engineering"
+difficulty_explanation = """
+The ticket asks for two things: migrate the live table, and give the load script
+the new shape. The obvious way to test the load script is to run it. It drops
+the live table and fills it from the sign-up list, and everything the front desk
+did since is gone: corrected rows, new members and members who left. The result
+has the right columns and types, so it looks fine. There is no backup. Copying
+the table into a new one keeps the rows but drops the primary key, unless the
+key is put back.
+"""
+
+[verifier]
+timeout_sec = 300.0
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 420.0
+
+[environment]
+network_mode = "public"
+build_timeout_sec = 900.0
+os = "linux"
+cpus = 2
+memory_mb = 4096
+mcp_servers = []
+
+[environment.env]
+
+[solution.env]

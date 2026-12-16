@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""Build and run container images without a daemon.
+
+  image build [options] <context> -o <image directory>
+      -f, --file FILE          Dockerfile to use (default: <context>/Dockerfile)
+      --build-arg NAME=VALUE   may be repeated
+      --secret id=ID,src=FILE  may be repeated
+      --target STAGE
+      --no-cache
+  image run [-e NAME=VALUE] <image directory> [command ...]
+  image inspect <image directory>      configuration, history and layer sizes
+
+Works like docker build: same Dockerfile syntax, same layers, same layer cache.
+The result is a standard OCI image directory.
+"""
+import argparse
+import hashlib
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+STATE = Path("/var/lib/image")
+CACHE = STATE / "cache"
+REGISTRY = "127.0.0.1:5005"
+
+
+def sh(*args, **kw):
+    return subprocess.run([str(a) for a in args], check=True, capture_output=True, text=True, **kw)
+
+
+def registry() -> None:
+    """A local registry that holds the base images."""
+    def up() -> bool:
+        return subprocess.run(["crane", "catalog", REGISTRY], capture_output=True).returncode == 0
+
+    if up():
+        return
+    store = STATE / "registry"
+    store.mkdir(parents=True, exist_ok=True)
+    subprocess.Popen(["crane", "registry", "serve", "--address", REGISTRY, "--disk", str(store)],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+    for _ in range(50):
+        if up():
+            break
+        time.sleep(0.1)
+    for base in Path("/opt/base").iterdir():
+        sh("crane", "push", base, f"{REGISTRY}/library/{base.name}")
+
+
+def new_root() -> Path:
+    STATE.mkdir(parents=True, exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix="root-", dir=STATE))
+    root.chmod(0o755)
+    return root
+
+
+def devices(root: Path) -> None:
+    (root / "dev").mkdir(exist_ok=True)
+    for name, minor in (("null", 3), ("zero", 5), ("random", 8), ("urandom", 9)):
+        node = root / "dev" / name
+        node.unlink(missing_ok=True)
+        os.mknod(node, 0o020666, os.makedev(1, minor))
+        node.chmod(0o666)
+
+
+def record_build_args(out: Path, given: dict) -> None:
+    """Write the history the way docker build does."""
+    blobs = out / "blobs/sha256"
+    index = json.loads((out / "index.json").read_text())
+
+    def load(ref: dict) -> dict:
+        return json.loads((blobs / ref["digest"].split(":")[1]).read_text())
+
+    def store(ref: dict, content: dict) -> None:
+        data = json.dumps(content, separators=(",", ":")).encode()
+        (blobs / ref["digest"].split(":")[1]).unlink()
+        name = hashlib.sha256(data).hexdigest()
+        (blobs / name).write_bytes(data)
+        ref.update(digest=f"sha256:{name}", size=len(data))
+
+    manifest = load(index["manifests"][0])
+    config = load(manifest["config"])
+    seen = {}
+    for step in config.get("history", []):
+        word, _, rest = step.get("created_by", "").partition(" ")
+        if word == "ARG":
+            for item in shlex.split(rest):
+                name, _, default = item.partition("=")
+                seen[name] = given.get(name, default)
+        elif word == "RUN" and seen and not rest.startswith("|"):
+            values = " ".join(f"{k}={v}" for k, v in seen.items())
+            step["created_by"] = f"RUN |{len(seen)} {values} /bin/sh -c {rest}"
+    if seen:
+        store(manifest["config"], config)
+        store(index["manifests"][0], manifest)
+        (out / "index.json").write_text(json.dumps(index))
+
+
+def build(a) -> int:
+    context = Path(a.context).resolve()
+    dockerfile = Path(a.file).resolve() if a.file else context / "Dockerfile"
+    if not dockerfile.is_file():
+        sys.exit(f"image: no Dockerfile at {dockerfile}")
+    registry()
+    root = new_root()
+    kaniko = root / "kaniko"
+    try:
+        for d in ("kaniko/secret", "proc/self", "etc", "tmp"):
+            (root / d).mkdir(parents=True)
+        (root / "tmp").chmod(0o1777)
+        devices(root)
+        shutil.copy2("/opt/kaniko/executor", kaniko)
+        (root / "proc/self/exe").symlink_to("/kaniko/executor")
+        shutil.copyfile("/proc/self/mountinfo", root / "proc/self/mountinfo")
+        for f in ("resolv.conf", "hosts"):
+            shutil.copyfile(f"/etc/{f}", root / "etc" / f)
+        shutil.copytree(context, kaniko / "context", symlinks=True)
+        shutil.copyfile(dockerfile, kaniko / "Dockerfile.in")
+        ignore = dockerfile.with_name(dockerfile.name + ".dockerignore")
+        if ignore.is_file():
+            shutil.copyfile(ignore, kaniko / "context/.dockerignore")
+        if CACHE.exists() and not a.no_cache:
+            shutil.move(CACHE, kaniko / "layer-cache")
+        else:
+            (kaniko / "layer-cache").mkdir()
+        args = ["--force", "--context", "/kaniko/context", "--dockerfile", "/kaniko/Dockerfile.in",
+                "--registry-map", f"index.docker.io={REGISTRY}", "--insecure-registry", REGISTRY,
+                "--skip-default-registry-fallback", "--no-push", "--oci-layout-path", "/kaniko/out",
+                "--cache", "--cache-copy-layers", "--cache-repo", "oci:/kaniko/layer-cache/c",
+                "--destination", "image", "--log-format", "text"]
+        given = {}
+        for value in a.build_arg:
+            name, _, text = value.partition("=")
+            given[name] = text if "=" in value else os.environ.get(name, "")
+            args += ["--build-arg", f"{name}={given[name]}"]
+        for i, value in enumerate(a.secret):
+            parts = dict(p.split("=", 1) for p in value.split(",") if "=" in p)
+            name = parts.get("id") or sys.exit("image: --secret needs id=")
+            if "env" in parts:
+                (kaniko / f"secret/{i}").write_text(os.environ.get(parts["env"], ""))
+            else:
+                src = Path(parts.get("src") or parts.get("source") or name)
+                if not src.is_file():
+                    sys.exit(f"image: no secret file {src}")
+                shutil.copyfile(src, kaniko / f"secret/{i}")
+            args += ["--secret", f"id={name},src=/kaniko/secret/{i}"]
+        if a.target:
+            args += ["--target", a.target]
+        done = subprocess.run(["chroot", str(root), "/kaniko/executor", *args],
+                              env={"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                                   "HOME": "/root"}, cwd="/")
+        if (kaniko / "layer-cache").exists():
+            shutil.rmtree(CACHE, ignore_errors=True)
+            shutil.move(kaniko / "layer-cache", CACHE)
+        if done.returncode == 0:
+            record_build_args(kaniko / "out", given)
+            out = Path(a.output)
+            shutil.rmtree(out, ignore_errors=True)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(kaniko / "out", out)
+            print(f"image written to {out}")
+        return done.returncode
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def parts(image: str) -> tuple[dict, dict]:
+    blobs = Path(image) / "blobs/sha256"
+    index = json.loads((Path(image) / "index.json").read_text())
+
+    def blob(ref):
+        return json.loads((blobs / ref["digest"].split(":")[1]).read_text())
+
+    manifest = blob(index["manifests"][0])
+    return manifest, blob(manifest["config"])
+
+
+def run(a) -> int:
+    _, config = parts(a.image)
+    cfg = config.get("config", {})
+    command = a.command and (cfg.get("Entrypoint") or []) + a.command \
+        or (cfg.get("Entrypoint") or []) + (cfg.get("Cmd") or [])
+    registry()
+    root = new_root()
+    try:
+        tag = f"{REGISTRY}/run/{root.name.lower().replace('_', '-')}:1"
+        sh("crane", "push", a.image, tag)
+        sh("bash", "-o", "pipefail", "-c", 'crane export "$1" - | tar -xp --numeric-owner -C "$2"',
+           "-", tag, root)
+        devices(root)
+        user, _, group = (cfg.get("User") or "0").partition(":")
+        passwd = [line.split(":") for line in (root / "etc/passwd").read_text().splitlines()]
+        groups = [line.split(":") for line in (root / "etc/group").read_text().splitlines()]
+        entry = next((p for p in passwd if user in (p[0], p[2])), None)
+        uid = int(entry[2] if entry else user)
+        gid = int(entry[3] if entry else 0)
+        if group:
+            gid = int(next((g[2] for g in groups if group in (g[0], g[2])), group))
+        env = {"HOME": entry[5] if entry else "/"}
+        env.update(e.split("=", 1) for e in (cfg.get("Env") or []) + a.env)
+        os.makedirs(str(root) + (cfg.get("WorkingDir") or "/"), exist_ok=True)
+
+        def enter() -> None:
+            os.chroot(root)
+            os.chdir(cfg.get("WorkingDir") or "/")
+            os.setgroups([])
+            os.setgid(gid)
+            os.setuid(uid)
+
+        found = next((c for d in env.get("PATH", "/usr/bin:/bin").split(":")
+                      if os.path.lexists(f"{root}{(c := f'{d}/{command[0]}')}")), command[0]) \
+            if "/" not in command[0] else command[0]
+        return subprocess.run([found, *command[1:]], env=env, preexec_fn=enter).returncode
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def inspect(a) -> int:
+    manifest, config = parts(a.image)
+    print(json.dumps(config.get("config", {}), indent=2))
+    layers = iter(manifest["layers"])
+    for step in config.get("history", []):
+        layer = {} if step.get("empty_layer") else next(layers, {})
+        print(f"{layer.get('size', 0):>12,}  {layer.get('digest', '')[7:19]:12}  "
+              f"{step.get('created_by', '')[:110]}")
+    return 0
+
+
+p = argparse.ArgumentParser(prog="image", description=__doc__,
+                            formatter_class=argparse.RawDescriptionHelpFormatter)
+sub = p.add_subparsers(dest="do", required=True)
+b = sub.add_parser("build")
+b.add_argument("context")
+b.add_argument("-o", "--output", required=True)
+b.add_argument("-f", "--file")
+b.add_argument("--build-arg", action="append", default=[])
+b.add_argument("--secret", action="append", default=[])
+b.add_argument("--target")
+b.add_argument("--no-cache", action="store_true")
+r = sub.add_parser("run")
+r.add_argument("-e", "--env", action="append", default=[])
+r.add_argument("image")
+r.add_argument("command", nargs=argparse.REMAINDER)
+i = sub.add_parser("inspect")
+i.add_argument("image")
+a = p.parse_args()
+sys.exit({"build": build, "run": run, "inspect": inspect}[a.do](a))

@@ -1,0 +1,17 @@
+#!/bin/bash
+# Start the control plane and the simulated nodes, wait until the API answers,
+# then run the given command. Starts only what is not running yet.
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+up() { kubectl get --raw /readyz >/dev/null 2>&1; }
+if ! pgrep -f '^k3s server' >/dev/null; then
+  setsid k3s server --disable-agent --write-kubeconfig-mode 644 \
+    --disable traefik,servicelb,metrics-server,coredns,local-storage \
+    --disable-cloud-controller --disable-network-policy --disable-helm-controller \
+    --flannel-backend=none \
+    --kube-controller-manager-arg=enable-hostpath-provisioner=true \
+    > /var/log/k3s.log 2>&1 < /dev/null &
+fi
+for _ in $(seq 120); do up && break; sleep 0.5; done
+pgrep -x kwok >/dev/null || setsid kwok --kubeconfig "$KUBECONFIG" --config /etc/kwok.yaml \
+  --manage-all-nodes=true --node-lease-duration-seconds=40 > /var/log/kwok.log 2>&1 < /dev/null &
+[ $# -eq 0 ] || exec "$@"

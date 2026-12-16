@@ -1,0 +1,56 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: collector-config
+  namespace: sandbox
+data:
+  SCHEDULE: "*/15 * * * *"
+  TARGET_DIR: /data
+  VENDORS: north,south,coast
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: collector
+  namespace: sandbox
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: collector
+  template:
+    metadata:
+      labels:
+        app: collector
+    spec:
+      containers:
+        - name: collector
+          image: registry.example.com/metering/collector:1.8.2
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: collector-config
+            - secretRef:
+                name: vendor-login
+          volumeMounts:
+            - name: files
+              mountPath: /data
+      volumes:
+        - name: files
+          persistentVolumeClaim:
+            claimName: meter-files
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: collector
+  namespace: sandbox
+spec:
+  selector:
+    app: collector
+  ports:
+    - port: 80
+      targetPort: 8080

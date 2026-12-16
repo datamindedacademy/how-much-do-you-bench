@@ -37,7 +37,7 @@ collect = []
 # stuck on one task, not a slow correct answer. The tail is what sets wall
 # clock, because the last rollout cannot be parallelised: one timeout held a
 # submission at 20/21 for thirteen minutes.
-timeout_sec = 300.0
+timeout_sec = 420.0
 
 # ponytail: network_mode stays "public" because Harbor's docker egress control
 # only engages on Linux hosts, and participants run these tasks on macOS

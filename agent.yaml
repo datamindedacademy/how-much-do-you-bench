@@ -16,6 +16,7 @@ agents:
     #     url: https://mcp.context7.com/mcp
 
     kwargs:
+      disable_web_search: true   # keep: a web search makes the run fail
       opencode_config:
         # 1. System prompt. Start here: uncomment, then say how to work.
         # It replaces opencode's own prompt.

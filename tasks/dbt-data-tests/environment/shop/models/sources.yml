@@ -1,0 +1,9 @@
+version: 2
+
+sources:
+  - name: raw
+    meta:
+      external_location: "read_csv('/app/shop/raw/{name}.csv', header = true, all_varchar = true)"
+    tables:
+      - name: customers
+      - name: orders

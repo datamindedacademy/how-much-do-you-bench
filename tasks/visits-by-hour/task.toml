@@ -1,0 +1,45 @@
+schema_version = "1.3"
+# The edited report and its output. The events are fixture data, so they stay out.
+artifacts = [
+  { source = "/app", exclude = [".git", "door_events.csv"] },
+]
+
+[task]
+name = "hackathon/visits-by-hour"
+description = "Fix a report of shop visits per opening hour that shows visits before the doors open"
+authors = []
+keywords = ["duckdb", "sql", "time-zone", "data-engineering"]
+
+[metadata]
+category = "data-engineering"
+difficulty_explanation = """
+The door sensors write UTC, and the report takes the date and the hour straight
+from that timestamp. Two shops are in Belgium, so in summer their visits land two
+hours early. The third is in Faro, in Portugal, where it is one hour. The ticket does not say so, the sensor page does. The text carries
+no zone, so a single `at time zone` shifts it the wrong way. Adding one hour is
+the winter offset and is wrong for the summer file. Adding two hours repairs the
+file in the workspace and is wrong for a winter one, which the verifier also
+runs. Only converting to the zone of each shop is right all year. With Brussels time
+for all three, Faro gets visits after 18:00, when it is closed.
+"""
+
+[verifier]
+timeout_sec = 300.0
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 420.0
+
+[environment]
+network_mode = "public"
+build_timeout_sec = 900.0
+os = "linux"
+cpus = 2
+memory_mb = 4096
+mcp_servers = []
+
+[environment.env]
+
+[solution.env]

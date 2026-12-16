@@ -4,15 +4,9 @@ Every team gets the same small model, [Gemma 4 31B](https://huggingface.co/googl
 You make it a better data engineer by changing what is around it: its prompt,
 its skills, its tools.
 
-```mermaid
-flowchart LR
-    A["<b>Read a task</b><br/>instruction.md"] --> B["<b>Let the agent try</b><br/>just eval"]
-    B --> C["<b>Look at the trace</b><br/>just view"]
-    C --> D["<b>Change one thing</b><br/>agent.yaml"]
-    D --> B
-    C -- "happy with it" --> E["<b>Submit</b><br/>just submit"]
-    E --> F(["🏆 Leaderboard"])
-```
+[![The loop in five steps: read the task, run it, look at what the agent did, change agent.yaml, run again](docs/images/loop.gif)](docs/start.mp4)
+
+▶️ **[Watch how it works](docs/start.mp4)** (2 minutes)
 
 ## Set up, once
 
@@ -20,47 +14,46 @@ flowchart LR
    one fork per team. Add your teammates under Settings > Collaborators.
 2. On **your fork**: Code > Codespaces > `...` > **New with options**. Keep the
    4-core machine and paste your team key (from the kickoff message) in
-   `GATEWAY_API_KEY`. The first start takes a while: it builds the task image.
+   `GATEWAY_API_KEY`. The first start takes about 8 minutes.
 
 Never commit the key. Your fork is public, and has to stay public to be graded.
 
 ## The loop
 
-Start with this one. It takes about a minute and the starting agent fails it.
-
 | | Do | You get |
 |---|---|---|
-| 1 | open [the task](tasks/survey-tooling-uptake/instruction.md) | what the agent is asked to do |
-| 2 | `just eval` | PASS or FAIL, and which checks failed |
-| 3 | `just view` in a second terminal | every step the agent took, in your browser |
-| 4 | uncomment the system prompt in `agent.yaml`, change a line, `just eval` | a new run beside the old one |
-| 5 | `git add -A && git commit -m "new prompt" && git push`, then `just submit` | a score on the [leaderboard](https://bench.playground.dataminded.cloud) |
+| 1. Read | open [the first task](tasks/migrate-in-place/instruction.md) | what the agent is asked to do |
+| 2. Run | `just eval migrate-in-place` | PASS or FAIL, and which checks failed |
+| 3. Look | `just view` in a second terminal | every step the agent took, in your browser |
+| 4. Change | uncomment the system prompt in `agent.yaml` and say how to work | a better agent, you hope |
+| 5. Run again | `just eval migrate-in-place` | a new run beside the old one |
 
-**A trace.** This agent opened `docs/`, read one of the five files and started coding. That is why it failed.
+The same agent can pass once and fail the next time, so run a task a few times.
+Local runs are free.
 
-![Trace: the agent lists docs/, reads codebook.md, then goes to the data](docs/images/trace.png)
+**Happy with it?** Commit, push, and run `just submit`. Your score shows up on the
+[leaderboard](https://bench.playground.dataminded.cloud). You have **ten submissions**.
 
-**Your runs.** Newest first. Result 1.00 is a pass.
+## Practice tasks
 
-![Run list: two fails, then a pass](docs/images/runs.png)
+| Task | With | What is going on |
+|---|---|---|
+| [`migrate-in-place`](tasks/migrate-in-place/instruction.md) | Python, DuckDB | The members table needs a new shape |
+| [`incremental-dupes`](tasks/incremental-dupes/instruction.md) | dbt | The orders do not match the raw feed |
+| [`dbt-data-tests`](tasks/dbt-data-tests/instruction.md) | dbt | A customer was in twice, and the build stayed green |
+| [`duckdb-nulls`](tasks/duckdb-nulls/instruction.md) | SQL | Two numbers in the monthly report are wrong |
+| [`price-as-of`](tasks/price-as-of/instruction.md) | SQL | Last year's revenue keeps moving |
+| [`visits-by-hour`](tasks/visits-by-hour/instruction.md) | Python | The shops seem to be busy before they open |
+| [`rerun-export`](tasks/rerun-export/instruction.md) | Python, DuckDB | The accountant got two wrong files |
+| [`partition-pruning`](tasks/partition-pruning/instruction.md) | Python | The daily report takes longer every week |
+| [`normalize-token-usage`](tasks/normalize-token-usage/instruction.md) | Python | Three exports, three formats |
+| [`log-rotation`](tasks/log-rotation/instruction.md) | Bash | The cleanup script ate part of the archive |
+| [`voltpulse-alb`](tasks/voltpulse-alb/instruction.md) | Terraform | Nobody can reach the app |
+| [`k8s-move-namespace`](tasks/k8s-move-namespace/instruction.md) | Kubernetes | An experiment went to production and has to move |
+| [`docker-key-in-image`](tasks/docker-key-in-image/instruction.md) | Docker | Our secret key is in a published image |
 
-Local runs are free to repeat. You have **ten submissions**.
-
-## Pick the next task
-
-Run any of these with `just eval <name>`.
-
-| Task | What is broken |
-|---|---|
-| [`survey-tooling-uptake`](tasks/survey-tooling-uptake/instruction.md) | Python: count survey answers by the rules in the docs |
-| [`incremental-dupes`](tasks/incremental-dupes/instruction.md) | dbt: the orders mart does not match the raw feed |
-| [`duckdb-nulls`](tasks/duckdb-nulls/instruction.md) | SQL: two wrong numbers in a monthly report |
-| [`log-rotation`](tasks/log-rotation/instruction.md) | Bash: a cleanup script that keeps and deletes the wrong files |
-| [`voltpulse-alb`](tasks/voltpulse-alb/instruction.md) | Terraform: put a load balancer in front of an app |
-| [`normalize-token-usage`](tasks/normalize-token-usage/instruction.md) | Python: three export formats into one |
-| [`harbor-compare-runs`](tasks/harbor-compare-runs/instruction.md) | Python: compare two benchmark runs and chart them |
-
-Work on one your agent fails. These are practice and do not count.
+Work on one your agent fails. Then ask: what would a good engineer have done
+here, and where else does that apply? Practice tasks do not count for your score.
 
 ## What happens when you submit
 
