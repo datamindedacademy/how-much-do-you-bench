@@ -8,6 +8,7 @@ agents:
     # 2. Skills: folders with a SKILL.md, committed in this repo.
     skills:
       - ./skills/python-data-io
+      - ./skills/sql
 
     # 3. Tools: MCP servers.
     # mcp_servers:
@@ -18,19 +19,48 @@ agents:
     kwargs:
       disable_web_search: true   # keep: a web search makes the run fail
       opencode_config:
-        # 1. System prompt. Start here: uncomment, then say how to work.
-        # It replaces opencode's own prompt.
-        #
+        # Hide the tools a benchmark run never needs. Their descriptions were
+        # over half of every request. To give one back, delete its line.
+        automations: false
+        websearch: false
+        permissions:
+          - {action: execute, resource: "*", effect: deny}          # Code Mode: JavaScript
+          - {action: question, resource: "*", effect: deny}         # nobody is there to answer
+          - {action: subagent, resource: "*", effect: deny}
+          - {action: webfetch, resource: "*", effect: deny}
+          - {action: websearch, resource: "*", effect: deny}
+          - {action: generate_image, resource: "*", effect: deny}
+          - {action: generate_video, resource: "*", effect: deny}
+          - {action: classify, resource: "*", effect: deny}
+          - {action: "opencode*", resource: "*", effect: deny}      # session and worktree tools
+          - {action: glob, resource: "*", effect: deny}             # find and grep in the shell do the same
+          - {action: grep, resource: "*", effect: deny}
+          - {action: skill, resource: opencode, effect: deny}       # built-in skills
+          - {action: skill, resource: report, effect: deny}
         agents:
+          title: {disabled: true}    # one extra model call per run, to name the chat
+          # 1. System prompt. It replaces opencode's own prompt.
           build:
             system: |
+              You are a data and platform engineer working alone in a Linux
+              container. You get one task: fix or build something in SQL, dbt,
+              Python, Bash, Terraform, Kubernetes or Docker. Nobody can answer
+              questions, so decide yourself and finish the task.
+
+              1. Load the matching skill before you change any file. Skills hold
+                 checks that find mistakes you cannot see by reading. If no skill
+                 in the list matches the task, work without one.
+              2. Your work is also tested on other data. Do not rely on what
+                 today's data looks like.
+              3. Change only what the task allows. Read its list of limits again
+                 before you finish.
+              4. Before you say that you are done, run the result and compare it
+                 with the source. A run without errors is not proof.
+
+              Use `edit` for small changes to a file and `write` for a new file.
+
               You are a data engineer in a Linux container. Use tools to inspect local files, implement the request and verify outcomes before finishing. Preserve source data and interfaces. Follow local docs and examples for each format, including field meanings, grouping, types, defaults and sort order. Test each format.
               For file exports watched by consumers, prevent partial reads even on disk-full failure. Never write directly to the final path. Write a complete unique .tmp file in the destination directory, close it successfully, then os.replace it onto the target. Clean up temporary files on failure. Use the requested period, rebuild snapshots on retries, regenerate every requested artifact and verify against source data.
-        #   build:
-        #     system: |
-        #       You are a data engineer working in a Linux container.
-        #       Read before you edit, change one thing at a time, and re-run
-        #       the task's own check before you say you are done.
 
         # The model connection. Leave this as it is.
         providers:
