@@ -13,8 +13,9 @@ its skills, its tools.
 1. [Fork this repo](https://github.com/datamindedacademy/how-much-do-you-bench/fork),
    one fork per team. Add your teammates under Settings > Collaborators.
 2. On **your fork**: Code > Codespaces > `...` > **New with options**. Keep the
-   4-core machine and paste your team key (from the kickoff message) in
-   `GATEWAY_API_KEY`. The first start takes about 8 minutes.
+   4-core machine. Paste your team key (from the kickoff message) in
+   `GATEWAY_API_KEY`, and the name you want on the leaderboard in `TEAM_NAME`.
+   The first start takes about 8 minutes.
 
 Never commit the key. Your fork is public, and has to stay public to be graded.
 
@@ -31,7 +32,7 @@ Never commit the key. Your fork is public, and has to stay public to be graded.
 The same agent can pass once and fail the next time, so run a task a few times.
 Local runs are free.
 
-**Happy with it?** Commit, push, and run `just submit "Your team name"`. Later submits can leave the name out. Your score shows up on the
+**Happy with it?** Commit, push, and run `just submit`. Your score shows up on the
 [leaderboard](https://bench.playground.dataminded.cloud). You have **ten submissions**.
 
 ## Practice tasks
@@ -126,6 +127,6 @@ Most tasks passed wins. On a tie, fewer tokens wins.
 
 Install [Docker](https://docs.docker.com/get-started/), [uv](https://docs.astral.sh/uv/)
 and [just](https://github.com/casey/just), run `uv tool install harbor==0.28.0`,
-and put `GATEWAY_API_KEY=...` in a file called `.env`.
+and put `GATEWAY_API_KEY=...` and `TEAM_NAME=...` in a file called `.env`.
 
 </details>

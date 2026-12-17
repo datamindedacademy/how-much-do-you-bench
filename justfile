@@ -123,13 +123,15 @@ submit team="":
     git branch -r --contains HEAD 2>/dev/null | grep -q . \
       || { echo "this commit is not on the remote; run: git push"; exit 1; }
     TEAM={{quote(team)}}
+    TEAM="${TEAM:-${TEAM_NAME:-}}"
     SHA=$(git rev-parse HEAD)
     URL=$(git remote get-url origin | sed -e 's#^git@github.com:#https://github.com/#' -e 's#\.git$##')
     KEY="${GATEWAY_API_KEY:-}"
     [ -n "$KEY" ] || { echo "set GATEWAY_API_KEY to your team key (see the kickoff message)"; exit 1; }
     echo "submitting $SHA to $URL"
     # The same key that reaches the model. It says which team this is.
-    # The team name is what the board shows; left out, it keeps your last one.
+    # The team name is what the board shows: the argument, else TEAM_NAME from
+    # the codespace. Left out, the board keeps your last one.
     BODY=$(jq -nc --arg r "$URL" --arg c "$SHA" --arg t "$TEAM" \
       '{repo_url: $r, commit: $c} + (if $t == "" then {} else {team: $t} end)')
     # The key is handed to curl through a config file on a file descriptor

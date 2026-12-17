@@ -22,6 +22,9 @@
   "secrets": {
     "GATEWAY_API_KEY": {
       "description": "Your team key, from the kickoff message. Runs Gemma, pays for opencode, and says who you are when you submit."
+    },
+    "TEAM_NAME": {
+      "description": "The name the leaderboard shows for your team. Use the same one as your teammates."
     }
   },
   "customizations": {
