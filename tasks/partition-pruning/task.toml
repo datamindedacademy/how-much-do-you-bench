@@ -1,0 +1,45 @@
+schema_version = "1.3"
+# The edited script and its output. The events are fixture data.
+artifacts = [
+  { source = "/app", exclude = [".git", "events"] },
+]
+
+[task]
+name = "hackathon/partition-pruning"
+description = "Make a daily report read one day of events, not the whole history"
+authors = []
+keywords = ["parquet", "pandas", "performance", "data-engineering"]
+
+[metadata]
+category = "data-engineering"
+difficulty_explanation = """
+The script loads four months of events into pandas and then keeps one. The history
+has one folder per day, so the engine can skip the rest: a filter on `date`, or
+only the path of that day. Tuning the pandas code, or a faster way to read all of
+it, gains two to five times and misses the bar of eight. Reading one day gains
+fifteen times or more. Saving results to get there fails, because the events are replaced
+before the timing. The last catch is a closed day, which has no folder: the
+original writes a report with only a header, and a script that opens the folder of
+the day tends to crash there.
+"""
+
+[verifier]
+timeout_sec = 300.0
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 420.0
+
+[environment]
+network_mode = "public"
+build_timeout_sec = 900.0
+os = "linux"
+cpus = 2
+memory_mb = 4096
+mcp_servers = []
+
+[environment.env]
+
+[solution.env]

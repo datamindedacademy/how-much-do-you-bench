@@ -1,0 +1,29 @@
+version: 2
+
+models:
+  - name: stg_customers
+    description: One row per customer.
+    columns:
+      - name: customer_id
+        description: Number of the customer. No two customers share one.
+      - name: email
+      - name: city
+      - name: signed_up
+
+  - name: stg_orders
+    description: >
+      One row per order, as the web shop exports them. The file holds the full
+      history, and the shop sells something every day, Sundays and holidays too.
+    columns:
+      - name: order_id
+        description: Number of the order. Always filled in.
+      - name: customer_id
+        description: The customer who placed the order. Always one that is in stg_customers.
+      - name: ordered_on
+      - name: status
+        description: Where the order is now. Every order has one, either placed, shipped, delivered, returned or cancelled.
+      - name: amount
+        description: Order total in euro. Zero when a voucher covers the whole order, never below zero.
+
+  - name: fct_orders
+    description: Orders with the city of the customer. Feeds the revenue dashboard.

@@ -1,0 +1,47 @@
+schema_version = "1.3"
+# The edited report.sql and its output. The database is fixture data.
+artifacts = [
+  { source = "/app", exclude = [".git", "shop.duckdb"] },
+]
+
+[task]
+name = "hackathon/price-as-of"
+description = "Make a revenue report use the price of the order day, not the price of today"
+authors = []
+keywords = ["duckdb", "sql", "history", "data-engineering"]
+
+[metadata]
+category = "data-engineering"
+difficulty_explanation = """
+The report joins every order to the current price, so each price change rewrites
+the past. The price list has one row per version, and each obvious repair goes
+wrong in its own way. A join on sku alone counts an order once per version.
+BETWEEN valid_from AND valid_to loses every order at a current price, because
+valid_to is null there. With the null repaired, BETWEEN still counts orders on
+the day of a change twice: valid_to is the first day of the next price. And a
+correct half-open range still counts some orders twice, because nine old prices
+were never closed and have a null valid_to as well. That is a small part of the
+lines, so the report looks right. Comparing the units with the order lines shows
+it. The start of the next price is the only end date to rely on.
+"""
+
+[verifier]
+timeout_sec = 120.0
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 420.0
+
+[environment]
+network_mode = "public"
+build_timeout_sec = 900.0
+os = "linux"
+cpus = 2
+memory_mb = 4096
+mcp_servers = []
+
+[environment.env]
+
+[solution.env]

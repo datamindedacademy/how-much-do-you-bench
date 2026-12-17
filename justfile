@@ -13,7 +13,7 @@ api_url := env_var_or_default("API_URL", "https://bench.playground.dataminded.cl
 # file rather than a change to this command.
 #
 # Run one task against your agent, no commit needed.
-eval task="survey-tooling-uptake" agent_dir="agent": base
+eval task="migrate-in-place" agent_dir="agent": base
     #!/usr/bin/env bash
     set -euo pipefail
     P=$(just _task-path {{task}})

@@ -1,0 +1,7 @@
+shop:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: /app/shop.duckdb
+      threads: 2

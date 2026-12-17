@@ -1,0 +1,44 @@
+schema_version = "1.3"
+# The dbt project as the agent left it, plus the warehouse it built.
+artifacts = [
+  { source = "/app", exclude = [".git"] },
+]
+
+[task]
+name = "hackathon/dbt-data-tests"
+description = "Add tests to a dbt project so that the build fails on bad data"
+authors = []
+keywords = ["dbt", "duckdb", "data-tests", "data-engineering"]
+
+[metadata]
+category = "data-engineering"
+difficulty_explanation = """
+The ticket names one defect, the duplicate customer. Four more rules are only in
+the column descriptions, and one, about the days, is in the description of a model. A test for the duplicate alone turns the build green
+and looks finished. Tests fitted to today's files go wrong the other way: one
+status in the description and an amount of zero are allowed but do not occur
+yet. And accepted_values lets an empty status through, although the description
+says every order has one. Nothing in a green build shows these misses. Breaking a copy of the data
+once per rule does.
+"""
+
+[verifier]
+timeout_sec = 300.0
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 420.0
+
+[environment]
+network_mode = "public"
+build_timeout_sec = 900.0
+os = "linux"
+cpus = 2
+memory_mb = 4096
+mcp_servers = []
+
+[environment.env]
+
+[solution.env]

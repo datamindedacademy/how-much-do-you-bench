@@ -31,7 +31,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.9.7 /uv /uvx /usr/local/bin/
 # installs any harness on demand, so this only decides which ones are already
 # warm -- but warm is worth measuring: against a 142s median rollout, the
 # on-demand installs cost 5s for claude-code and 43s for trae-agent, and that
-# time comes out of the 300s agent budget rather than out of the harness.
+# time comes out of the agent budget rather than out of the harness.
 #
 # Versions track harbor.agents.installed.node_install, so `nvm install 22` and
 # `npm i -g` become checks rather than downloads. opencode 2 goes where Harbor's
