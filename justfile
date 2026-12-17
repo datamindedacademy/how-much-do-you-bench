@@ -122,24 +122,19 @@ submit team="":
     # up-to-date commit as unpushed.
     git branch -r --contains HEAD 2>/dev/null | grep -q . \
       || { echo "this commit is not on the remote; run: git push"; exit 1; }
+    TEAM={{quote(team)}}
     SHA=$(git rev-parse HEAD)
     URL=$(git remote get-url origin | sed -e 's#^git@github.com:#https://github.com/#' -e 's#\.git$##')
     KEY="${GATEWAY_API_KEY:-}"
     [ -n "$KEY" ] || { echo "set GATEWAY_API_KEY to your team key (see the kickoff message)"; exit 1; }
     echo "submitting $SHA to $URL"
-    # The same key that reaches the model. It is what says which team this is:
-    # the name below is a label, and a wrong one is refused rather than believed.
-    #
-    # Handed to curl through a config file on a file descriptor rather than as
-    # an argument: everything in argv is readable by any process on the machine
-    # for as long as the command runs.
-    # `if`, not `[ -n ... ] && ...`: under `set -e` that list returns 1 when the
-    # team is empty, which is the normal case, and the recipe exits before it
-    # submits anything.
-    BODY="{\"repo_url\":\"$URL\",\"commit\":\"$SHA\"}"
-    if [ -n "{{team}}" ]; then
-      BODY="{\"team\":\"{{team}}\",${BODY#\{}"
-    fi
+    # The same key that reaches the model. It says which team this is.
+    # The team name is what the board shows; left out, it keeps your last one.
+    BODY=$(jq -nc --arg r "$URL" --arg c "$SHA" --arg t "$TEAM" \
+      '{repo_url: $r, commit: $c} + (if $t == "" then {} else {team: $t} end)')
+    # The key is handed to curl through a config file on a file descriptor
+    # rather than as an argument: everything in argv is readable by any process
+    # on the machine for as long as the command runs.
     curl -sS --fail-with-body -X POST {{api_url}}/submit -H 'content-type: application/json' \
       --config <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") \
       -d "$BODY" || { echo; echo "not submitted; the reason is above"; exit 1; }

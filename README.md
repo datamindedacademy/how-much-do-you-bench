@@ -31,7 +31,7 @@ Never commit the key. Your fork is public, and has to stay public to be graded.
 The same agent can pass once and fail the next time, so run a task a few times.
 Local runs are free.
 
-**Happy with it?** Commit, push, and run `just submit`. Your score shows up on the
+**Happy with it?** Commit, push, and run `just submit "Your team name"`. Later submits can leave the name out. Your score shows up on the
 [leaderboard](https://bench.playground.dataminded.cloud). You have **ten submissions**.
 
 ## Practice tasks
