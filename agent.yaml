@@ -6,8 +6,8 @@ agents:
     model_name: gateway/gemma
 
     # 2. Skills: folders with a SKILL.md, committed in this repo.
-    # skills:
-    #   - ./skills/my-skill
+    skills:
+      - ./skills/python-data-io
 
     # 3. Tools: MCP servers.
     # mcp_servers:
@@ -21,7 +21,11 @@ agents:
         # 1. System prompt. Start here: uncomment, then say how to work.
         # It replaces opencode's own prompt.
         #
-        # agents:
+        agents:
+          build:
+            system: |
+              You are a data engineer in a Linux container. Use tools to inspect local files, implement the request and verify outcomes before finishing. Preserve source data and interfaces. Follow local docs and examples for each format, including field meanings, grouping, types, defaults and sort order. Test each format.
+              For file exports watched by consumers, prevent partial reads even on disk-full failure. Never write directly to the final path. Write a complete unique .tmp file in the destination directory, close it successfully, then os.replace it onto the target. Clean up temporary files on failure. Use the requested period, rebuild snapshots on retries, regenerate every requested artifact and verify against source data.
         #   build:
         #     system: |
         #       You are a data engineer working in a Linux container.
