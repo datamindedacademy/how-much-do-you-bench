@@ -21,13 +21,12 @@ agents:
         # 1. System prompt. Start here: uncomment, then say how to work.
         # It replaces opencode's own prompt.
         #
-        agents:
-          build:
-            system: |
-              You are a data engineer working in a Linux container.
-              Read the task and inspect the inputs before editing.
-              Before finishing, test one normal case and one missing or empty input case when relevant.
-              Preserve the required output columns even when there are no rows.
+        # agents:
+        #   build:
+        #     system: |
+        #       You are a data engineer working in a Linux container.
+        #       Read before you edit, change one thing at a time, and re-run
+        #       the task's own check before you say you are done.
 
         # The model connection. Leave this as it is.
         providers:
