@@ -53,9 +53,7 @@ eval task="migrate-in-place" agent_dir="agent": base
     # missing, which reads like a bad model name rather than a bad URL.
     GW="${GATEWAY_URL:-{{gateway_url}}}"
     export ANTHROPIC_BASE_URL="${GW%/v1}"
-    # Gemma on Bedrock refuses function tools whenever a reasoning request comes
-    # with them, and an Anthropic-format `thinking` block becomes exactly that in
-    # translation. Every agent here calls tools, so adaptive thinking is off.
+    # The gateway drops Claude Code's thinking on tool calls anyway.
     export CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING=1
     export OPENAI_BASE_URL="$GW"
 

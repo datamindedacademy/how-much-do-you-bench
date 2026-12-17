@@ -87,8 +87,10 @@ Most tasks passed wins. On a tie, fewer tokens wins.
 - **Say less.** The model makes one tool call per turn, and instructions it
   ignores still cost tokens.
 - **Try another harness.** opencode is the default. `agent.yaml` has pi,
-  claude-code and your own code (`agent/`) ready to uncomment. Notes per
-  harness are in [docs/harnesses.md](docs/harnesses.md).
+  claude-code and your own code (`agent/`) ready to uncomment. Only
+  `opencode-v2`, `pi`, `claude-code`, `trae-agent` and `custom` (your own
+  code) can be graded. `just submit` refuses any other. Notes per harness are
+  in [docs/harnesses.md](docs/harnesses.md).
 
 </details>
 

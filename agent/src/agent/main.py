@@ -106,8 +106,7 @@ def main() -> int:
             model=args.model,
             messages=messages,
             tools=TOOLS,
-            # Gemma 4 on Bedrock cannot return more than one tool call per
-            # turn. Asking for them anyway is an error, not a slow path.
+            # Gemma makes one tool call per turn, whatever you ask for.
             parallel_tool_calls=False,
         )
         message = response.choices[0].message
